@@ -18,7 +18,6 @@ TIMEZONE = pytz.timezone("America/Sao_Paulo")
 intents = discord.Intents.all()
 bot = commands.Bot(command_prefix="!", intents=intents)
 
-# Arquivos de configuração
 CONFIG_FILE = "logs_config.json"
 VENDAS_CONFIG_FILE = "config.json"
 PRODUTOS_FILE = "produtos.json"
@@ -304,13 +303,10 @@ async def setup(interaction: discord.Interaction):
     
     btn_categoria = Button(label="📁 Categoria", style=discord.ButtonStyle.primary, row=0)
     btn_pix = Button(label="💳 PIX", style=discord.ButtonStyle.primary, row=0)
-    
     btn_criar_produto = Button(label="➕ Produto", style=discord.ButtonStyle.success, row=1)
     btn_criar_drop = Button(label="📋 Dropdown", style=discord.ButtonStyle.success, row=1)
-    
     btn_enviar_painel = Button(label="📤 Enviar Produto", style=discord.ButtonStyle.secondary, row=2)
     btn_enviar_drop = Button(label="📤 Enviar Drop", style=discord.ButtonStyle.secondary, row=2)
-    
     btn_listar = Button(label="📋 Listar Tudo", style=discord.ButtonStyle.secondary, row=3)
     
     def check_permissions(inter):
@@ -337,7 +333,6 @@ async def setup(interaction: discord.Interaction):
             if not check_permissions(sel_inter):
                 await sel_inter.response.send_message("❌ Sem permissão!", ephemeral=True)
                 return
-            
             vendas_config['categoria_id'] = int(select.values[0])
             save_vendas_config(vendas_config)
             await sel_inter.response.send_message("✅ Categoria configurada!", ephemeral=True)
@@ -345,7 +340,6 @@ async def setup(interaction: discord.Interaction):
         select.callback = select_callback
         view_select = View()
         view_select.add_item(select)
-        
         await inter.response.send_message("📁 Selecione a categoria:", view=view_select, ephemeral=True)
     
     async def pix_callback(inter):
@@ -355,10 +349,10 @@ async def setup(interaction: discord.Interaction):
         
         modal = Modal(title="Configurar PIX")
         pix_input = TextInput(
-            label="Informações do PIX",
-            placeholder="Ex: Chave PIX: seuemail@exemplo.com",
-            style=discord.TextStyle.paragraph,
-            max_length=500,
+            label="Chave PIX (somente a chave)",
+            placeholder="Ex: seuemail@exemplo.com | 11999999999 | 000.000.000-00",
+            style=discord.TextStyle.short,
+            max_length=200,
             default=vendas_config.get('pix_info', '')
         )
         modal.add_item(pix_input)
@@ -436,7 +430,6 @@ async def setup(interaction: discord.Interaction):
         select.callback = select_callback
         view_select = View()
         view_select.add_item(select)
-        
         await inter.response.send_message("📤 Selecione o produto:", view=view_select, ephemeral=True)
     
     async def enviar_drop_callback(inter):
@@ -516,7 +509,6 @@ async def setup(interaction: discord.Interaction):
         select.callback = select_callback
         view_select = View()
         view_select.add_item(select)
-        
         await inter.response.send_message("📤 Selecione o dropdown:", view=view_select, ephemeral=True)
     
     async def listar_callback(inter):
@@ -646,7 +638,6 @@ class CriarProdutoDropModal1(Modal):
             produtos_drop[drop_id] = bot.temp_produtos_drop[temp_id]
             produtos_drop[drop_id]['criado_em'] = datetime.now().isoformat()
             save_produtos_drop(produtos_drop)
-            
             del bot.temp_produtos_drop[temp_id]
             
             embed = discord.Embed(
@@ -654,7 +645,6 @@ class CriarProdutoDropModal1(Modal):
                 description=f"**ID:** {drop_id}\n**Opções:** {len(produtos_drop[drop_id]['opcoes'])}",
                 color=discord.Color.green()
             )
-            
             await btn_inter.response.send_message(embed=embed, ephemeral=True)
         
         button_add.callback = add_option_callback
@@ -762,32 +752,47 @@ async def criar_carrinho(interaction, produto, prod_id):
     fechar_btn = Button(label="🔒 Fechar", style=discord.ButtonStyle.danger)
     
     async def pix_callback(btn_inter):
+        # Pega a chave pix salva (somente a chave, sem prefixo)
+        chave_pix = vendas_config.get('pix_info', 'Configure o PIX com /setup')
+
         embed_pix = discord.Embed(
-            title="💳 Informações de Pagamento via PIX",
-            description=(
-                f"{vendas_config.get('pix_info', 'Configure o PIX com /setup')}\n\n"
-                f"━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"📸 **Após realizar o pagamento, envie o comprovante aqui neste canal e aguarde um administrador aprovar sua compra.**\n"
-                f"━━━━━━━━━━━━━━━━━━━━━━"
-            ),
+            title="💳 Pagamento via PIX",
             color=discord.Color.gold()
         )
-        embed_pix.add_field(name="💰 Valor a Pagar", value=f"**R$ {produto['preco']}**", inline=False)
-        embed_pix.set_footer(text="⏳ Prazo de confirmação: assim que o comprovante for verificado por um admin.")
+
+        # Exibe "Chave PIX:" como label e a chave em bloco de código para fácil cópia
+        embed_pix.add_field(
+            name="🔑 Chave PIX:",
+            value=f"```{chave_pix}```",
+            inline=False
+        )
+
+        embed_pix.add_field(
+            name="💰 Valor a Pagar:",
+            value=f"**R$ {produto['preco']}**",
+            inline=False
+        )
+
+        embed_pix.add_field(
+            name="📸 Próximo passo:",
+            value="Após realizar o pagamento, **envie o comprovante aqui neste canal** e aguarde um administrador aprovar sua compra.",
+            inline=False
+        )
+
+        embed_pix.set_footer(text="⏳ Confirmação assim que o comprovante for verificado por um admin.")
+
         await btn_inter.response.send_message(embed=embed_pix, ephemeral=True)
     
     async def aprovar_callback(btn_inter):
         if btn_inter.user.id != guild.owner_id and not btn_inter.user.guild_permissions.administrator:
             await btn_inter.response.send_message("❌ Apenas admins podem aprovar!", ephemeral=True)
             return
-        
         await btn_inter.response.send_message(f"✅ Pagamento aprovado! {user.mention}, obrigado! 🎉")
     
     async def fechar_callback(btn_inter):
         if btn_inter.user.id != guild.owner_id and not btn_inter.user.guild_permissions.administrator:
             await btn_inter.response.send_message("❌ Apenas admins podem fechar!", ephemeral=True)
             return
-        
         await btn_inter.response.send_message("🔒 Fechando em 5 segundos...")
         await asyncio.sleep(5)
         await canal.delete()
@@ -814,15 +819,9 @@ async def on_member_join(member):
     if not channel:
         return
 
-    embed = discord.Embed(
-        title="📥 Membro entrou",
-        color=discord.Color.green(),
-        timestamp=now()
-    )
-
+    embed = discord.Embed(title="📥 Membro entrou", color=discord.Color.green(), timestamp=now())
     embed.add_field(name="Usuário", value=member.mention)
     embed.add_field(name="Conta criada", value=f"<t:{int(member.created_at.timestamp())}:R>")
-
     await channel.send(embed=embed)
 
 @bot.event
@@ -831,14 +830,8 @@ async def on_member_remove(member):
     if not channel:
         return
 
-    embed = discord.Embed(
-        title="📤 Membro saiu",
-        color=discord.Color.red(),
-        timestamp=now()
-    )
-
+    embed = discord.Embed(title="📤 Membro saiu", color=discord.Color.red(), timestamp=now())
     embed.add_field(name="Usuário", value=str(member))
-
     await channel.send(embed=embed)
 
 @bot.event
@@ -847,14 +840,8 @@ async def on_member_ban(guild, user):
     if not channel:
         return
 
-    embed = discord.Embed(
-        title="🔨 Usuário banido",
-        color=discord.Color.dark_red(),
-        timestamp=now()
-    )
-
+    embed = discord.Embed(title="🔨 Usuário banido", color=discord.Color.dark_red(), timestamp=now())
     embed.add_field(name="Usuário", value=str(user))
-
     await channel.send(embed=embed)
 
 @bot.event
@@ -866,16 +853,10 @@ async def on_message_delete(message):
     if not channel:
         return
 
-    embed = discord.Embed(
-        title="🗑️ Mensagem apagada",
-        color=discord.Color.orange(),
-        timestamp=now()
-    )
-
+    embed = discord.Embed(title="🗑️ Mensagem apagada", color=discord.Color.orange(), timestamp=now())
     embed.add_field(name="Autor", value=message.author.mention)
     embed.add_field(name="Canal", value=message.channel.mention)
     embed.add_field(name="Conteúdo", value=message.content or "Sem texto", inline=False)
-
     await channel.send(embed=embed)
 
 @bot.event
@@ -887,16 +868,10 @@ async def on_message_edit(before, after):
     if not channel:
         return
 
-    embed = discord.Embed(
-        title="✏️ Mensagem editada",
-        color=discord.Color.yellow(),
-        timestamp=now()
-    )
-
+    embed = discord.Embed(title="✏️ Mensagem editada", color=discord.Color.yellow(), timestamp=now())
     embed.add_field(name="Autor", value=before.author.mention)
     embed.add_field(name="Antes", value=before.content or "Vazio", inline=False)
     embed.add_field(name="Depois", value=after.content or "Vazio", inline=False)
-
     await channel.send(embed=embed)
 
 @bot.event
